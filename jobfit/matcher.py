@@ -24,6 +24,12 @@ class Embedder:
     """Interface. fit() is optional (needed by TF-IDF)."""
 
     name = "base"
+    # Calibration: cosine at/below `score_floor` earns no credit, at/above
+    # `score_ceiling` earns full credit; below `gap_threshold` is a gap.
+    # Each embedder has its own similarity scale, so these differ per embedder.
+    score_floor = 0.0
+    score_ceiling = 0.5
+    gap_threshold = 0.18
 
     def fit(self, corpus: Sequence[str]) -> None:  # pragma: no cover - interface
         pass
@@ -34,6 +40,10 @@ class Embedder:
 
 class SentenceTransformerEmbedder(Embedder):
     name = "sentence-transformers/all-MiniLM-L6-v2"
+    # MiniLM puts unrelated text around 0.25 and real matches at 0.5+.
+    score_floor = 0.25
+    score_ceiling = 0.60
+    gap_threshold = 0.45
 
     def __init__(self) -> None:
         from sentence_transformers import SentenceTransformer  # lazy import
@@ -52,10 +62,25 @@ class TfidfEmbedder(Embedder):
 
     name = "tfidf"
 
-    def __init__(self) -> None:
-        from sklearn.feature_extraction.text import TfidfVectorizer
+    # Job-ad / resume boilerplate that carries no skill signal: without these,
+    # "experience building features" matches any bullet that says "built features".
+    _EXTRA_STOP = {
+        "experience", "experienced", "years", "year", "strong", "solid", "deep",
+        "knowledge", "familiarity", "familiar", "understanding", "ability", "able",
+        "skills", "skill", "work", "working", "build", "building", "built",
+        "design", "designed", "develop", "developing", "developed", "requirements",
+        "responsibilities", "role", "team", "teams", "nice", "plus", "preferred",
+        "required", "using", "use", "features", "feature", "own", "owns",
+        "including", "related", "similar", "like", "good", "great", "excellent",
+    }
 
-        self._vec = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
+    def __init__(self) -> None:
+        from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
+
+        self._vec = TfidfVectorizer(
+            stop_words=sorted(ENGLISH_STOP_WORDS | self._EXTRA_STOP),
+            ngram_range=(1, 2),
+        )
         self._fitted = False
 
     def fit(self, corpus: Sequence[str]) -> None:
@@ -148,13 +173,42 @@ def chunk_resume(markdown: str) -> List[Chunk]:
 _REQ_SPLIT = re.compile(r"(?:\n|•|•|;|\. )")
 
 
+_BULLET = re.compile(r"^\s*(?:[-*•▪◦]+|\d{1,2}[.)])\s*")
+
+# Lines about the company/perks rather than the candidate: not requirements.
+_FLUFF = re.compile(
+    r"\b(salary|compensation|benefits?|insurance|equity|stock options|perks|"
+    r"pto|paid time off|vacation|culture|equal opportunity|we offer|"
+    r"about (?:us|the (?:role|team|company))|our mission|fast[- ]growing|"
+    r"learning budget|401k|apply now)\b",
+    re.I,
+)
+
+
+def _is_requirement(line: str) -> bool:
+    if not (8 <= len(line) <= 220) or not any(ch.isalpha() for ch in line):
+        return False
+    if line.endswith(":"):                 # "Requirements:", "What you'll do:"
+        return False
+    words = line.split()
+    if not any(ch in line for ch in ",/()"):
+        # Section headings ("Responsibilities") and job titles ("Senior Platform
+        # Engineer"); keeps short real asks like "Strong Python skills".
+        if len(words) <= 2 or (len(words) <= 4 and all(w[0].isupper() for w in words)):
+            return False
+    return not _FLUFF.search(line)
+
+
 def extract_requirements(job_description: str) -> List[str]:
-    """Pull candidate 'requirement' lines out of a free-form JD."""
+    """Pull candidate 'requirement' lines out of a free-form JD.
+
+    Drops section headings, job titles and company/perks fluff, which would
+    otherwise drag the score down (and can create false matches).
+    """
     reqs: List[str] = []
     for part in _REQ_SPLIT.split(job_description):
-        line = part.strip().lstrip("-*0123456789. )").strip()
-        # Keep lines that read like a requirement/skill, drop fluff.
-        if 8 <= len(line) <= 220 and any(ch.isalpha() for ch in line):
+        line = _BULLET.sub("", part).strip()
+        if _is_requirement(line):
             reqs.append(line)
     # De-dup while preserving order
     seen, out = set(), []
@@ -175,7 +229,10 @@ class FitMatcher:
         self.index = VectorIndex(self.embedder)
         self.index.build(chunk_resume(resume_markdown))
 
-    def evaluate(self, job_description: str, gap_threshold: float = 0.18) -> FitReport:
+    def evaluate(self, job_description: str,
+                 gap_threshold: float | None = None) -> FitReport:
+        if gap_threshold is None:
+            gap_threshold = self.embedder.gap_threshold
         reqs = extract_requirements(job_description)
         if not reqs:
             return FitReport(score=0, embedder=self.embedder.name)
@@ -194,9 +251,12 @@ class FitMatcher:
             else:
                 gaps.append(req)
 
-        # Overall fit: mean of per-requirement best similarities, squashed to 0-100.
-        overall = float(np.mean(scores)) if scores else 0.0
-        score100 = int(round(min(1.0, overall / 0.5) * 100))  # 0.5 cos ~ excellent
+        # Overall fit: each requirement earns 0-1 credit on the embedder's
+        # calibrated scale (so one great match can't mask a missing one), then
+        # the credits are averaged to 0-100.
+        lo, hi = self.embedder.score_floor, self.embedder.score_ceiling
+        credit = np.clip((np.asarray(scores) - lo) / (hi - lo), 0.0, 1.0)
+        score100 = int(round(float(credit.mean()) * 100))
         matched.sort(key=lambda e: e.score, reverse=True)
         return FitReport(score=score100, matched=matched, gaps=gaps,
                          embedder=self.embedder.name)

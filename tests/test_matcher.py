@@ -38,3 +38,30 @@ def test_fit_and_gaps():
     assert "rust" in joined_gaps or "erlang" in joined_gaps or "telephony" in joined_gaps
     # And we should have matched evidence too
     assert len(report.matched) >= 2
+
+
+def test_headings_and_fluff_are_not_requirements():
+    jd = """About the role
+Senior Platform Engineer
+Responsibilities
+- 2+ years of experience with Java
+- Strong Python skills
+Requirements:
+We offer competitive salary and health insurance.
+"""
+    reqs = extract_requirements(jd)
+    assert "2+ years of experience with Java" in reqs   # leading digits kept
+    assert "Strong Python skills" in reqs               # short real ask kept
+    joined = " ".join(reqs).lower()
+    for noise in ("about the role", "senior platform engineer", "responsibilities",
+                  "requirements", "salary"):
+        assert noise not in joined
+
+
+def test_strong_fit_outscores_weak_fit():
+    m = FitMatcher(RESUME)
+    weak = """- Ship iPhone apps in Swift and SwiftUI
+- Deep knowledge of UIKit and Core Data
+- Optimise app startup time with Instruments
+"""
+    assert m.evaluate(JD).score > m.evaluate(weak).score + 20
