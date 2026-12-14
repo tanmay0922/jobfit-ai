@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobFit AI</title>
+<style>
+  :root { --bg:#0f1420; --card:#19202e; --ink:#e7edf5; --mut:#93a1b5; --acc:#4c8dff; --good:#2ecc71; --warn:#f5a623; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+         background:var(--bg); color:var(--ink); line-height:1.5; }
+  .wrap { max-width:860px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:22px; margin:8px 0 2px; }
+  .sub { color:var(--mut); font-size:13px; margin-bottom:20px; }
+  textarea { width:100%; min-height:150px; background:var(--card); color:var(--ink);
+             border:1px solid #2a3547; border-radius:10px; padding:12px; font-size:14px; resize:vertical; }
+  button { margin-top:12px; background:var(--acc); color:#fff; border:0; border-radius:10px;
+           padding:11px 20px; font-size:15px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:progress; }
+  .card { background:var(--card); border:1px solid #2a3547; border-radius:12px; padding:16px 18px; margin-top:16px; }
+  .score { display:flex; align-items:center; gap:14px; }
+  .ring { font-size:30px; font-weight:800; }
+  .meta { color:var(--mut); font-size:12px; }
+  h3 { margin:16px 0 6px; font-size:15px; color:var(--acc); }
+  pre { white-space:pre-wrap; font:inherit; margin:0; }
+  .ev { font-size:13px; border-left:2px solid var(--good); padding:4px 0 4px 10px; margin:6px 0; }
+  .ev .r { color:var(--ink); }
+  .ev .m { color:var(--mut); }
+  .gap { font-size:13px; border-left:2px solid var(--warn); padding:2px 0 2px 10px; margin:4px 0; color:var(--mut); }
+  .pill { font-size:11px; color:var(--mut); border:1px solid #2a3547; border-radius:20px; padding:2px 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>JobFit&nbsp;AI</h1>
+  <div class="sub">Paste a job description — get a fit score (RAG over your resume), an honest gap analysis, and a draft application note (Claude).</div>
+
+  <textarea id="jd" placeholder="Paste the full job description here..."></textarea>
+  <br><button id="go" onclick="analyze()">Analyze fit</button>
+
+  <div id="out"></div>
+</div>
+
+<script>
+async function analyze() {
+  const jd = document.getElementById('jd').value.trim();
+  const out = document.getElementById('out');
+  const btn = document.getElementById('go');
+  if (jd.length < 20) { out.innerHTML = '<div class="card">Paste a longer job description.</div>'; return; }
+  btn.disabled = true; btn.textContent = 'Analyzing...';
+  out.innerHTML = '';
+  try {
+    const res = await fetch('/analyze', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ job_description: jd })
+    });
+    const d = await res.json();
+    const color = d.fit_score >= 70 ? '#2ecc71' : d.fit_score >= 45 ? '#f5a623' : '#e74c3c';
+    const ev = d.matched.map(e =>
+      `<div class="ev"><div class="r">✓ ${esc(e.requirement)}</div><div class="m">${esc(e.best_match)} <span class="pill">${e.section} · ${e.score}</span></div></div>`).join('');
+    const gaps = d.gaps.length ? d.gaps.map(g => `<div class="gap">△ ${esc(g)}</div>`).join('')
+                              : '<div class="meta">No major gaps detected.</div>';
+    out.innerHTML = `
+      <div class="card">
+        <div class="score"><div class="ring" style="color:${color}">${d.fit_score}/100</div>
+          <div class="meta">fit score · embedder: ${esc(d.embedder)} · ${d.used_llm ? 'Claude' : 'template (set ANTHROPIC_API_KEY for Claude)'}</div></div>
+      </div>
+      <div class="card"><h3>Pitch</h3><pre>${esc(d.pitch)}</pre></div>
+      <div class="card"><h3>Gap analysis</h3><pre>${esc(d.gap_analysis)}</pre></div>
+      <div class="card"><h3>Draft note</h3><pre>${esc(d.draft_note)}</pre></div>
+      <div class="card"><h3>Matched evidence (RAG)</h3>${ev}</div>
+      <div class="card"><h3>Weak / missing</h3>${gaps}</div>`;
+  } catch (e) {
+    out.innerHTML = '<div class="card">Error: ' + esc(String(e)) + '</div>';
+  } finally { btn.disabled = false; btn.textContent = 'Analyze fit'; }
+}
+function esc(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+</script>
+</body>
+</html>

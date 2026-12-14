@@ -1,0 +1,16 @@
+# Requires Python 3.10+. Floors are the versions this project is tested against.
+fastapi>=0.115
+uvicorn>=0.34
+pydantic>=2.10
+anthropic>=2.20
+scikit-learn>=1.6
+numpy>=2.2
+mcp>=2.3,<3
+python-dotenv>=1.0
+
+# Dev / tests
+pytest>=8
+httpx>=0.27
+
+# Optional (better semantic embeddings). If installed, used automatically.
+# sentence-transformers>=3.3
