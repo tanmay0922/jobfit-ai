@@ -3,7 +3,7 @@
 Turns a FitReport (from the RAG matcher) plus the job description into
 candidate-facing output: a tailored pitch, an honest gap analysis, and a draft
 application note. Uses Claude when ANTHROPIC_API_KEY is set; otherwise produces
-a deterministic template so the project always runs.
+built-in writer (writer.py) produces them, so the project works with no key.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import List
 
 from .matcher import FitReport
+from .writer import write_application
 
 log = logging.getLogger(__name__)
 
@@ -70,24 +71,8 @@ send, tailored to this role. No placeholders except [Name] for the recipient.
 
 
 def _fallback(job_description: str, resume: str, report: FitReport) -> Application:
-    strong = ", ".join(sorted({e.section for e in report.matched[:6]})) or "your background"
-    top = report.matched[:4]
-    pitch = (
-        f"I'm a strong fit for this role: my experience in {strong} lines up directly "
-        f"with what you're looking for. "
-        + " ".join(f"On \"{e.requirement}\", I bring: {e.best_match}." for e in top[:2])
-    )
-    gap_lines = [
-        f"- {g}: reframe adjacent experience or build a small proof-of-concept to cover this."
-        for g in report.gaps[:6]
-    ] or ["- No major gaps detected against the stated requirements."]
-    gap_analysis = "\n".join(gap_lines)
-    draft = (
-        "Hi [Name], I'd love to be considered for this role. "
-        f"{top[0].best_match if top else 'I bring directly relevant experience.'} "
-        "My background maps closely to your requirements, and I'd welcome the chance "
-        "to go deeper. Happy to share my resume — thanks for your time!"
-    )
+    """No-key path: the built-in writer (no LLM), grounded in the same RAG evidence."""
+    pitch, gap_analysis, draft = write_application(job_description, resume, report)
     return Application(report.score, pitch, gap_analysis, draft, used_llm=False)
 
 

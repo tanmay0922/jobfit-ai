@@ -180,7 +180,7 @@ _FLUFF = re.compile(
     r"\b(salary|compensation|benefits?|insurance|equity|stock options|perks|"
     r"pto|paid time off|vacation|culture|equal opportunity|we offer|"
     r"about (?:us|the (?:role|team|company))|our mission|fast[- ]growing|"
-    r"learning budget|401k|apply now)\b",
+    r"learning budget|401k|apply now|(?:we are|we're) hiring|join (?:us|our team))\b",
     re.I,
 )
 

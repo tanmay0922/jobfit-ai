@@ -57,13 +57,17 @@ pgvector.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate   # Python 3.10+
 pip install -r requirements.txt
-cp .env.example .env          # optional: add ANTHROPIC_API_KEY for Claude output
+cp .env.example .env          # optional: only needed for Claude-written output
 uvicorn jobfit.api:app --reload
 # open http://127.0.0.1:8000
 ```
 
-Without an API key it still runs and returns the fit score, RAG evidence, gaps,
-and a template draft. Add `ANTHROPIC_API_KEY` to get Claude-written output.
+**No API key needed.** Without one, everything runs locally and for free: the
+fit score, RAG evidence, gaps, and a pitch, gap analysis and draft note from the
+built-in writer (`jobfit/writer.py`). It rewrites your real resume bullets in
+first person, names the skills that matched, scales its claims to the score, and
+suggests your closest related experience for each gap. It never invents
+experience. Add `ANTHROPIC_API_KEY` to have Claude write them instead.
 
 ### Use it as an MCP server
 

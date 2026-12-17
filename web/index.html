@@ -63,17 +63,18 @@ async function analyze() {
     out.innerHTML = `
       <div class="card">
         <div class="score"><div class="ring" style="color:${color}">${d.fit_score}/100</div>
-          <div class="meta">fit score · embedder: ${esc(d.embedder)} · ${d.used_llm ? 'Claude' : 'template (set ANTHROPIC_API_KEY for Claude)'}</div></div>
+          <div class="meta">fit score · embedder: ${esc(d.embedder)} · ${d.used_llm ? 'written by Claude' : 'built-in writer (no API key needed)'}</div></div>
       </div>
-      <div class="card"><h3>Pitch</h3><pre>${esc(d.pitch)}</pre></div>
-      <div class="card"><h3>Gap analysis</h3><pre>${esc(d.gap_analysis)}</pre></div>
-      <div class="card"><h3>Draft note</h3><pre>${esc(d.draft_note)}</pre></div>
+      <div class="card"><h3>Pitch</h3><pre>${md(d.pitch)}</pre></div>
+      <div class="card"><h3>Gap analysis</h3><pre>${md(d.gap_analysis)}</pre></div>
+      <div class="card"><h3>Draft note</h3><pre>${md(d.draft_note)}</pre></div>
       <div class="card"><h3>Matched evidence (RAG)</h3>${ev}</div>
       <div class="card"><h3>Weak / missing</h3>${gaps}</div>`;
   } catch (e) {
     out.innerHTML = '<div class="card">Error: ' + esc(String(e)) + '</div>';
   } finally { btn.disabled = false; btn.textContent = 'Analyze fit'; }
 }
+function md(s){ return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
 function esc(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
 </script>
 </body>
